@@ -1,0 +1,10 @@
+name: HubCodePrace
+version: 1.0.0
+main: pl.hubcode.prace.HubCodePrace
+api-version: '1.21'
+author: HubCode
+depend: [Vault]
+commands:
+  praca:
+    description: Otwiera GUI wyboru pracy
+    aliases: [prace, jobs, job]
