@@ -7,6 +7,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.Sound;
+import org.bukkit.block.Block;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -14,16 +15,20 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -75,10 +80,15 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     private int getLevel(Player p, String job) { return Math.max(1, dataConfig.getInt(p.getUniqueId() + ".lvl." + job, 1)); }
     private int getExp(Player p, String job) { return dataConfig.getInt(p.getUniqueId() + ".exp." + job, 0); }
 
-    private ItemStack makeItem(Material mat, String name, String... loreLines) {
+    private ItemStack makeItem(Material mat, String name, boolean glow, String... loreLines) {
         ItemStack is = new ItemStack(mat);
         ItemMeta im = is.getItemMeta();
         im.setDisplayName(color(name));
+        if (glow) {
+            im.addEnchant(Enchantment.UNBREAKING, 1, true);
+            im.addItemFlags(ItemFlag.HIDE_ENCHANTS);
+        }
+        im.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
         List<String> lore = new ArrayList<>();
         for (String l : loreLines) lore.add(color(l));
         im.setLore(lore);
@@ -88,7 +98,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
 
     public void openJobsGUI(Player p) {
         Inventory inv = Bukkit.createInventory(null, 27, color("&8» &b&lꜱʏꜱᴛᴇᴍ ᴘʀᴀᴄ &8| &b&lʜᴜʙ&f&lᴄᴏᴅᴇ"));
-        ItemStack glass = makeItem(Material.BLUE_STAINED_GLASS_PANE, "&8 ");
+        ItemStack glass = makeItem(Material.BLUE_STAINED_GLASS_PANE, "&8 ", false);
         for (int i = 0; i < 27; i++) inv.setItem(i, glass);
 
         String current = getJob(p);
@@ -97,8 +107,9 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         inv.setItem(14, buildJobIcon(p, "lowca", Material.DIAMOND_SWORD, "&c&l⚔ ʟᴏᴡᴄᴀ", "ᴢᴀʙɪᴊᴀɴɪᴇ ᴘᴏᴛᴡᴏʀᴏᴡ", current));
         inv.setItem(16, buildJobIcon(p, "rolnik", Material.DIAMOND_HOE, "&e&l🌾 ʀᴏʟɴɪᴋ", "ᴢʙɪᴇʀᴀɴɪᴇ ᴅᴏᴊʀᴢᴀʟʏᴄʜ ᴘʟᴏɴᴏᴡ", current));
 
-        inv.setItem(22, makeItem(Material.BARRIER, "&c&l✖ ᴢᴡᴏʟɴɪᴊ ꜱɪᴇ ᴢ ᴘʀᴀᴄʏ",
-                "&8» &7ᴀᴋᴛᴜᴀʟɴᴀ ᴘʀᴀᴄᴀ: &b" + current.toUpperCase(),
+        String currDisplay = current.equalsIgnoreCase("brak") ? "&cʙʀᴀᴋ" : "&b&l" + current.toUpperCase();
+        inv.setItem(22, makeItem(Material.BARRIER, "&c&l✖ ᴢᴡᴏʟɴɪᴊ ꜱɪᴇ ᴢ ᴘʀᴀᴄʏ", false,
+                "&8» &7ᴀᴋᴛᴜᴀʟɴᴀ ᴘʀᴀᴄᴀ: " + currDisplay,
                 "&8» &7ᴋʟɪᴋɴɪᴊ, ᴀʙʏ ᴢʀᴇᴢʏɢɴᴏᴡᴀᴄ ᴢ ᴢᴀᴛʀᴜᴅɴɪᴇɴɪᴀ!"));
         p.openInventory(inv);
     }
@@ -108,9 +119,10 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         int need = lvl * 100;
         double base = getConfig().getDouble("wyplaty." + job, 2.0);
         double pay = base * (1.0 + (lvl - 1) * 0.10);
-        String status = current.equalsIgnoreCase(job) ? "&a&l✔ ᴀᴋᴛᴜᴀʟɴɪᴇ ᴢᴀᴛʀᴜᴅɴɪᴏɴʏ" : "&e» ᴋʟɪᴋɴɪᴊ, ᴀʙʏ ᴅᴏʟᴀᴄᴢʏᴄ!";
+        boolean active = current.equalsIgnoreCase(job);
+        String status = active ? "&a&l✔ ᴀᴋᴛᴜᴀʟɴɪᴇ ᴢᴀᴛʀᴜᴅɴɪᴏɴʏ" : "&e» ᴋʟɪᴋɴɪᴊ, ᴀʙʏ ᴅᴏʟᴀᴄᴢʏᴄ!";
 
-        return makeItem(mat, title,
+        return makeItem(mat, title, active,
                 "&8&m------------------------",
                 "&8» &7ᴢᴀᴅᴀɴɪᴇ: &f" + desc,
                 "&8» &7ᴘᴏᴢɪᴏᴍ: &b&l" + lvl + " &8(&7" + exp + "/" + need + " ᴇxᴘ&8)",
@@ -144,17 +156,27 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     }
 
     @EventHandler
+    public void onPlace(BlockPlaceEvent e) {
+        if (!e.isCancelled()) {
+            e.getBlock().setMetadata("hubcode_placed", new FixedMetadataValue(this, true));
+        }
+    }
+
+    @EventHandler
     public void onBreak(BlockBreakEvent e) {
         if (e.isCancelled()) return;
+        Block b = e.getBlock();
+        if (b.hasMetadata("hubcode_placed")) return;
+
         Player p = e.getPlayer();
-        Material m = e.getBlock().getType();
+        Material m = b.getType();
         String name = m.name();
 
         if (m == Material.STONE || m == Material.DEEPSLATE || name.endsWith("_ORE")) {
             rewardPlayer(p, "gornik");
         } else if (name.endsWith("_LOG") || name.endsWith("_WOOD")) {
             rewardPlayer(p, "drwal");
-        } else if (e.getBlock().getBlockData() instanceof Ageable age && age.getAge() == age.getMaximumAge()) {
+        } else if (b.getBlockData() instanceof Ageable age && age.getAge() == age.getMaximumAge()) {
             rewardPlayer(p, "rolnik");
         }
     }
@@ -177,6 +199,23 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         if (e.getClickedInventory() == p.getInventory()) return;
 
         int s = e.getSlot();
+        String current = getJob(p);
+
+        if (s == 22) {
+            if (current.equalsIgnoreCase("brak")) {
+                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.9f, 1.0f);
+                p.sendMessage(prefix() + color("&cɴɪᴇ ᴊᴇꜱᴛᴇꜱ ᴏʙᴇᴄɴɪᴇ ᴢᴀᴛʀᴜᴅɴɪᴏɴʏ ᴡ ᴢᴀᴅɴᴇᴊ ᴘʀᴀᴄʏ!"));
+                p.closeInventory();
+                return;
+            }
+            dataConfig.set(p.getUniqueId() + ".job", "brak");
+            saveData();
+            p.playSound(p.getLocation(), Sound.ENTITY_ITEM_BREAK, 0.8f, 1.0f);
+            p.sendMessage(prefix() + color("&cᴢᴡᴏʟɴɪʟᴇꜱ ꜱɪᴇ ᴢ ᴘʀᴀᴄʏ &f" + current.toUpperCase() + "&c!"));
+            p.closeInventory();
+            return;
+        }
+
         String chosen = switch (s) {
             case 10 -> "gornik";
             case 12 -> "drwal";
@@ -185,14 +224,13 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
             default -> null;
         };
 
-        if (s == 22) {
-            dataConfig.set(p.getUniqueId() + ".job", "brak");
-            saveData();
-            p.sendMessage(prefix() + color("&cᴢᴡᴏʟɴɪʟᴇꜱ ꜱɪᴇ ᴢ ᴀᴋᴛᴜᴀʟɴᴇᴊ ᴘʀᴀᴄʏ!"));
-            p.closeInventory();
-            return;
-        }
         if (chosen != null) {
+            if (current.equalsIgnoreCase(chosen)) {
+                p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.9f, 1.0f);
+                p.sendMessage(prefix() + color("&cᴊᴜᴢ ᴘʀᴀᴄᴜᴊᴇꜱᴢ ᴊᴀᴋᴏ &f&l" + chosen.toUpperCase() + "&c!"));
+                p.closeInventory();
+                return;
+            }
             dataConfig.set(p.getUniqueId() + ".job", chosen);
             saveData();
             p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.3f);
