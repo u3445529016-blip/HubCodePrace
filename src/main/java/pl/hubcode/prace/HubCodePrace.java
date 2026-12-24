@@ -112,8 +112,9 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     private String color(String s) { return ChatColor.translateAlternateColorCodes('&', s); }
     private String prefix() { return color(getConfig().getString("prefix", "&8» &b&lʜᴜʙ&f&lᴄᴏᴅᴇ &8| &7")); }
 
+    private int getMaxLevel() { return Math.max(1, getConfig().getInt("max-level", 5)); }
     private String getJob(Player p) { return dataConfig.getString(p.getUniqueId() + ".job", "brak"); }
-    private int getLevel(Player p, String job) { return Math.max(1, dataConfig.getInt(p.getUniqueId() + ".lvl." + job, 1)); }
+    private int getLevel(Player p, String job) { return Math.min(getMaxLevel(), Math.max(1, dataConfig.getInt(p.getUniqueId() + ".lvl." + job, 1))); }
     private int getExp(Player p, String job) { return dataConfig.getInt(p.getUniqueId() + ".exp." + job, 0); }
 
     private String buildProgressBar(int exp, int need) {
@@ -143,6 +144,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
 
         Map<Integer, String> map = new HashMap<>();
         String current = getJob(p);
+        int maxLvl = getMaxLevel();
         ConfigurationSection sec = jobsConfig.getConfigurationSection("prace");
         int fallbackSlot = 10;
 
@@ -166,11 +168,18 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
                 boolean active = current.equalsIgnoreCase(job);
                 String status = active ? "&a&l✔ Aktualnie zatrudniony" : "&e» Kliknij, aby dołączyć!";
 
+                String lvlText = lvl >= maxLvl
+                        ? "&b&l" + lvl + "/" + maxLvl + " &6&l(MAX)"
+                        : "&b&l" + lvl + "&8/&7" + maxLvl + " &8[" + buildProgressBar(exp, need) + "&8]";
+                String expText = lvl >= maxLvl
+                        ? "&6Osiągnięto maksymalny poziom!"
+                        : "&f" + exp + "&8/&7" + need + " EXP";
+
                 inv.setItem(slot, makeItem(mat, display, active,
                         "&8&m----------------------------",
                         "&8» &7Zadanie: &f" + desc,
-                        "&8» &7Poziom: &b&l" + lvl + " &8[" + buildProgressBar(exp, need) + "&8]",
-                        "&8» &7Postęp: &f" + exp + "&8/&7" + need + " EXP",
+                        "&8» &7Poziom: " + lvlText,
+                        "&8» &7Postęp: " + expText,
                         "&8» &7Wypłata: &a+" + String.format("%.2f$", pay) + " &7za akcję",
                         "",
                         status,
@@ -194,25 +203,35 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         if (!jobType.equalsIgnoreCase(actionType)) return;
 
         String niceName = formatJobName(job);
+        int maxLvl = getMaxLevel();
         int lvl = getLevel(p, job);
-        int exp = getExp(p, job) + 1;
-        int need = lvl * 100;
+        int exp = getExp(p, job);
 
-        if (exp >= need) {
-            lvl++;
-            exp = 0;
-            dataConfig.set(p.getUniqueId() + ".lvl." + job, lvl);
-            p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
-            p.sendMessage(prefix() + color("&aAwansowałeś na &b&l" + lvl + " poziom &7w pracy &f&l" + niceName + "&a!"));
+        if (lvl < maxLvl) {
+            exp++;
+            int need = lvl * 100;
+            if (exp >= need) {
+                lvl++;
+                exp = 0;
+                dataConfig.set(p.getUniqueId() + ".lvl." + job, lvl);
+                p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+                if (lvl >= maxLvl) {
+                    p.sendMessage(prefix() + color("&6&lGRATULACJE! &aOsiągnąłeś maksymalny &b&l" + maxLvl + " poziom &7w pracy &f&l" + niceName + "&a!"));
+                } else {
+                    p.sendMessage(prefix() + color("&aAwansowałeś na &b&l" + lvl + " poziom &7w pracy &f&l" + niceName + "&a!"));
+                }
+            }
+            dataConfig.set(p.getUniqueId() + ".exp." + job, exp);
+            saveData();
         }
-        dataConfig.set(p.getUniqueId() + ".exp." + job, exp);
-        saveData();
 
         double base = jobsConfig.getDouble("prace." + job + ".pay", 2.0);
         double pay = Math.round(base * (1.0 + (lvl - 1) * 0.10) * 100.0) / 100.0;
         econ.depositPlayer(p, pay);
+
+        String progress = lvl >= maxLvl ? "&6&lMAX POZIOM" : "&7EXP: &e" + exp + "/" + (lvl * 100);
         p.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(color(
-                "&b&lPraca: " + niceName + " &8(&7Lvl " + lvl + "&8) » &a+" + String.format("%.2f$", pay) + " &8| &7EXP: &e" + exp + "/" + (lvl * 100))));
+                "&b&lPraca: " + niceName + " &8(&7Lvl " + lvl + "&8) » &a+" + String.format("%.2f$", pay) + " &8| " + progress)));
     }
 
     @EventHandler
