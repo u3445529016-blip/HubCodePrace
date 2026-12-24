@@ -137,7 +137,6 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         is.setItemMeta(im);
         return is;
     }
-
     public void openJobsGUI(Player p) {
         Inventory inv = Bukkit.createInventory(null, 36, color("&8» &b&lꜱʏꜱᴛᴇᴍ ᴘʀᴀᴄ &8| &b&lʜᴜʙ&f&lᴄᴏᴅᴇ"));
         ItemStack glass = makeItem(Material.BLUE_STAINED_GLASS_PANE, "&8 ", false);
@@ -209,6 +208,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         editingGui.add(p.getUniqueId());
         p.openInventory(inv);
     }
+
     private void triggerAction(Player p, String actionType) {
         String job = getJob(p);
         if (job.equalsIgnoreCase("brak") || !jobsConfig.contains("prace." + job)) return;
@@ -272,7 +272,6 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     public void onFish(PlayerFishEvent e) {
         if (e.getState() == PlayerFishEvent.State.CAUGHT_FISH) triggerAction(e.getPlayer(), "lowienie");
     }
-
     @EventHandler
     public void onClick(InventoryClickEvent e) {
         if (!(e.getWhoClicked() instanceof Player p)) return;
@@ -410,3 +409,29 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
             if (listArgs.size() < 2) { sender.sendMessage(prefix() + color("&cUżycie: &f/praca usun (nazwa)")); return true; }
             String name = listArgs.get(1).toLowerCase();
             if (!jobsConfig.contains("prace." + name)) { sender.sendMessage(prefix() + color("&cTaka praca nie istnieje!")); return true; }
+            String oldName = formatJobName(name);
+            jobsConfig.set("prace." + name, null);
+            saveJobs();
+            sender.sendMessage(prefix() + color("&cUsunięto pracę: &f" + oldName + "&c!"));
+            return true;
+        }
+
+        if (sender instanceof Player p) openJobsGUI(p);
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
+        if (!sender.hasPermission("hubcode.prace.admin")) return List.of();
+        List<String> listArgs = Arrays.asList(args);
+        if (listArgs.size() == 1) return List.of("stworz", "usun", "edytuj", "slot", "reload");
+        if (listArgs.size() == 2 && List.of("usun", "delete", "slot").contains(listArgs.get(0).toLowerCase())) {
+            ConfigurationSection sec = jobsConfig.getConfigurationSection("prace");
+            if (sec != null) return new ArrayList<>(sec.getKeys(false));
+        }
+        if (listArgs.size() == 3 && (listArgs.get(0).equalsIgnoreCase("stworz") || listArgs.get(0).equalsIgnoreCase("create"))) {
+            return List.of("kopanie", "drewno", "potwory", "rolnictwo", "lowienie", "zabojstwa");
+        }
+        return List.of();
+    }
+}
