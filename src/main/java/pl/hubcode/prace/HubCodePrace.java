@@ -26,7 +26,6 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
@@ -46,7 +45,6 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     private File dataFile, jobsFile;
     private FileConfiguration dataConfig, jobsConfig;
     private final Map<UUID, Map<Integer, String>> slotMap = new HashMap<>();
-    private final Set<UUID> editingGui = new HashSet<>();
 
     @Override
     public void onEnable() {
@@ -92,6 +90,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     }
 
     private void addDefaultJob(String id, String cleanName, String display, String icon, String type, double pay, String desc, int slot) {
+        if (id == null || id.isBlank() || id.equalsIgnoreCase("slot")) return;
         jobsConfig.set("prace." + id + ".name", cleanName);
         jobsConfig.set("prace." + id + ".display", display);
         jobsConfig.set("prace." + id + ".icon", icon);
@@ -149,6 +148,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
 
         if (sec != null) {
             for (String job : sec.getKeys(false)) {
+                if (!sec.isConfigurationSection(job) || !sec.contains(job + ".type")) continue;
                 int slot = sec.getInt(job + ".slot", fallbackSlot++);
                 if (slot < 0 || slot >= 27) slot = 10;
                 while (map.containsKey(slot) && slot < 26) slot++;
@@ -184,34 +184,12 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         inv.setItem(31, makeItem(Material.BARRIER, "&c&l✖ Zwolnij się z pracy", false,
                 "&8» &7Aktualna praca: " + currDisplay,
                 "&8» &7Kliknij, aby zrezygnować z zatrudnienia!"));
-
-        if (p.hasPermission("hubcode.prace.admin")) {
-            inv.setItem(35, makeItem(Material.ANVIL, "&e&l⚙ Edytuj ułożenie slotów", false,
-                    "&8» &7Kliknij, aby przesuwać prace myszką!"));
-        }
-        p.openInventory(inv);
-    }
-
-    public void openEditLayoutGUI(Player p) {
-        Inventory inv = Bukkit.createInventory(null, 27, color("&8» &e&lᴇᴅʏᴛᴏʀ ꜱʟᴏᴛᴏᴡ ᴘʀᴀᴄ"));
-        ConfigurationSection sec = jobsConfig.getConfigurationSection("prace");
-        if (sec != null) {
-            for (String job : sec.getKeys(false)) {
-                int slot = Math.min(26, Math.max(0, sec.getInt(job + ".slot", 10)));
-                Material mat = Material.matchMaterial(sec.getString(job + ".icon", "IRON_PICKAXE"));
-                if (mat == null) mat = Material.IRON_PICKAXE;
-                inv.setItem(slot, makeItem(mat, "&b&l" + job.toLowerCase(), false,
-                        "&8» &7Przeciągnij na dowolny slot",
-                        "&8» &7i zamknij okno (ESC), aby zapisać!"));
-            }
-        }
-        editingGui.add(p.getUniqueId());
         p.openInventory(inv);
     }
 
     private void triggerAction(Player p, String actionType) {
         String job = getJob(p);
-        if (job.equalsIgnoreCase("brak") || !jobsConfig.contains("prace." + job)) return;
+        if (job.equalsIgnoreCase("brak") || !jobsConfig.isConfigurationSection("prace." + job)) return;
         String jobType = jobsConfig.getString("prace." + job + ".type", "");
         if (!jobType.equalsIgnoreCase(actionType)) return;
 
@@ -283,11 +261,6 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         int s = e.getSlot();
         String current = getJob(p);
 
-        if (s == 35 && p.hasPermission("hubcode.prace.admin")) {
-            openEditLayoutGUI(p);
-            return;
-        }
-
         if (s == 31) {
             if (current.equalsIgnoreCase("brak")) {
                 p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.9f, 1.0f);
@@ -322,25 +295,6 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         p.closeInventory();
     }
 
-    @EventHandler
-    public void onClose(InventoryCloseEvent e) {
-        if (!(e.getPlayer() instanceof Player p)) return;
-        if (!editingGui.remove(p.getUniqueId())) return;
-
-        for (int i = 0; i < 27; i++) {
-            ItemStack item = e.getInventory().getItem(i);
-            if (item != null && item.hasItemMeta() && item.getItemMeta().hasDisplayName()) {
-                String jobId = ChatColor.stripColor(item.getItemMeta().getDisplayName()).toLowerCase().trim();
-                if (jobsConfig.contains("prace." + jobId)) {
-                    jobsConfig.set("prace." + jobId + ".slot", i);
-                }
-            }
-        }
-        saveJobs();
-        p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.3f);
-        p.sendMessage(prefix() + color("&aZapisano nowe ułożenie slotów w GUI!"));
-    }
-
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         List<String> listArgs = Arrays.asList(args);
@@ -358,17 +312,11 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
             return true;
         }
 
-        if (sub.equals("edytuj") || sub.equals("edit")) {
-            if (!(sender instanceof Player p) || !p.hasPermission("hubcode.prace.admin")) { sender.sendMessage(prefix() + color("&cNie masz uprawnień!")); return true; }
-            openEditLayoutGUI(p);
-            return true;
-        }
-
         if (sub.equals("slot")) {
             if (!sender.hasPermission("hubcode.prace.admin")) { sender.sendMessage(prefix() + color("&cNie masz uprawnień!")); return true; }
             if (listArgs.size() < 3) { sender.sendMessage(prefix() + color("&cUżycie: &f/praca slot (nazwa) (0-26)")); return true; }
             String name = listArgs.get(1).toLowerCase();
-            if (!jobsConfig.contains("prace." + name)) { sender.sendMessage(prefix() + color("&cTaka praca nie istnieje!")); return true; }
+            if (!jobsConfig.isConfigurationSection("prace." + name)) { sender.sendMessage(prefix() + color("&cTaka praca nie istnieje!")); return true; }
             try {
                 int slot = Integer.parseInt(listArgs.get(2));
                 if (slot < 0 || slot > 26) throw new NumberFormatException();
@@ -388,6 +336,10 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
                 return true;
             }
             String id = listArgs.get(1).toLowerCase();
+            if (id.equals("slot") || id.equals("reload") || id.equals("stworz") || id.equals("usun")) {
+                p.sendMessage(prefix() + color("&cNie możesz użyć tej nazwy jako nazwy pracy!"));
+                return true;
+            }
             String cleanName = id.substring(0, 1).toUpperCase() + id.substring(1);
             String type = listArgs.get(2).toLowerCase();
             if (!List.of("kopanie", "drewno", "potwory", "rolnictwo", "lowienie", "zabojstwa").contains(type)) {
@@ -408,7 +360,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
             if (!sender.hasPermission("hubcode.prace.admin")) { sender.sendMessage(prefix() + color("&cNie masz uprawnień!")); return true; }
             if (listArgs.size() < 2) { sender.sendMessage(prefix() + color("&cUżycie: &f/praca usun (nazwa)")); return true; }
             String name = listArgs.get(1).toLowerCase();
-            if (!jobsConfig.contains("prace." + name)) { sender.sendMessage(prefix() + color("&cTaka praca nie istnieje!")); return true; }
+            if (!jobsConfig.isConfigurationSection("prace." + name)) { sender.sendMessage(prefix() + color("&cTaka praca nie istnieje!")); return true; }
             String oldName = formatJobName(name);
             jobsConfig.set("prace." + name, null);
             saveJobs();
@@ -424,7 +376,7 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
     public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
         if (!sender.hasPermission("hubcode.prace.admin")) return List.of();
         List<String> listArgs = Arrays.asList(args);
-        if (listArgs.size() == 1) return List.of("stworz", "usun", "edytuj", "slot", "reload");
+        if (listArgs.size() == 1) return List.of("stworz", "usun", "slot", "reload");
         if (listArgs.size() == 2 && List.of("usun", "delete", "slot").contains(listArgs.get(0).toLowerCase())) {
             ConfigurationSection sec = jobsConfig.getConfigurationSection("prace");
             if (sec != null) return new ArrayList<>(sec.getKeys(false));
