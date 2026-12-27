@@ -60,6 +60,11 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
             getCommand("praca").setTabCompleter(this);
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+                if (Bukkit.getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            new PraceExpansion(this).register();
+            getLogger().info("Zarejestrowano placeholdery PlaceholderAPI dla HubCodePrace!");
+        }
+
     }
 
     private boolean setupEconomy() {
@@ -405,4 +410,26 @@ public class HubCodePrace extends JavaPlugin implements Listener, CommandExecuto
         }
         return List.of();
     }
+    public String getPlayerJobId(UUID uuid) {
+        return dataConfig.getString(uuid + ".job", "brak");
+    }
+
+    public String getFormattedJobName(String jobId) {
+        return formatJobName(jobId);
+    }
+
+    public int getPlayerJobLevel(UUID uuid, String job) {
+        return Math.min(getMaxLevel(), Math.max(1, dataConfig.getInt(uuid + ".lvl." + job, 1)));
+    }
+
+    public int getPlayerJobExp(UUID uuid, String job) {
+        return dataConfig.getInt(uuid + ".exp." + job, 0);
+    }
+
+    public double getPlayerJobPay(UUID uuid, String job) {
+        int lvl = getPlayerJobLevel(uuid, job);
+        double base = jobsConfig.getDouble("prace." + job + ".pay", 2.0);
+        return Math.round(base * (1.0 + (lvl - 1) * 0.10) * 100.0) / 100.0;
+    }
+
 }
