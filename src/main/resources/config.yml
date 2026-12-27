@@ -1,2 +1,12 @@
 prefix: "&8» &b&lʜᴜʙ&f&lᴄᴏᴅᴇ &8| &7"
 max-level: 5
+
+placeholders:
+  brak-pracy: "&cBrak pracy"
+  format-pracy: "&a%praca%"
+  brak-poziomu: "&70"
+  format-poziomu: "&e%poziom%"
+  brak-expa: "&70"
+  format-expa: "&b%exp%"
+  brak-wyplaty: "&70.00$"
+  format-wyplaty: "&2%kwota%$"
