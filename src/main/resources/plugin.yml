@@ -1,9 +1,10 @@
 name: HubCodePrace
-version: 1.0.0
+version: 1.1.0
 main: pl.hubcode.prace.HubCodePrace
 api-version: '1.21'
 author: HubCode
 depend: [Vault]
+softdepend: [PlaceholderAPI]
 commands:
   praca:
     description: Otwiera GUI wyboru pracy
